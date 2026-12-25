@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="足跡地圖" />
-  <title>世界足跡收集器</title>
+  <title>世界足跡收集器 v1.1</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -69,6 +69,10 @@
     }
     .topbar-main { display: flex; justify-content: space-between; align-items: center; }
     .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; letter-spacing: 0.3px; }
+    .brand-ver {
+      font-size: 10px; font-weight: 600; color: var(--ui-muted);
+      background: var(--ui-surface); padding: 1px 6px; border-radius: 6px;
+    }
     .brand-dot {
       width: 10px; height: 10px; border-radius: 50%;
       background: linear-gradient(135deg, var(--primary), var(--accent));
@@ -134,11 +138,12 @@
     /* 抽屜面板（足跡清單 / PPT 主題色庫） */
     .drawer {
       position: fixed; left: 12px; right: 12px; bottom: 124px; z-index: 999;
-      max-height: 46vh; overflow-y: auto;
+      max-height: 52vh; overflow-y: auto;
       background: var(--ui-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
       border: 1px solid var(--ui-border); border-radius: 18px;
       padding: 14px; display: none; flex-direction: column; gap: 10px;
       box-shadow: 0 14px 36px rgba(15, 23, 42, 0.42);
+      -webkit-overflow-scrolling: touch;
     }
     .drawer.open { display: flex; }
     .drawer-title { font-size: 13px; font-weight: 700; color: #ffffff; display: flex; justify-content: space-between; align-items: center; }
@@ -163,12 +168,63 @@
     .palette-bar { display: flex; height: 14px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.15); }
     .palette-bar span { flex: 1; }
 
-    .list-item {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 9px 12px; border-radius: 10px;
-      background: var(--ui-surface); font-size: 13px; color: #f8fafc;
+    /* v1.1 新增：三層彩色 Block 樹狀清單 */
+    .footprint-tree { display: flex; flex-direction: column; gap: 9px; }
+    .continent-block {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-left: 4px solid #38bdf8;
+      border-radius: 12px; overflow: hidden;
     }
-    .list-item small { color: var(--ui-muted); font-size: 11px; }
+    .continent-block[data-continent="亞洲"]   { border-left-color: #38bdf8; }
+    .continent-block[data-continent="大洋洲"] { border-left-color: #34d399; }
+    .continent-block[data-continent="北美洲"] { border-left-color: #fbbf24; }
+    .continent-block[data-continent="歐洲"]   { border-left-color: #a78bfa; }
+    .continent-block[data-continent="南美洲"] { border-left-color: #fb7185; }
+    .continent-block[data-continent="非洲"]   { border-left-color: #f97316; }
+    .continent-block[data-continent="其他"]   { border-left-color: #94a3b8; }
+
+    .continent-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 12px; font-size: 13px; font-weight: 700; color: #f8fafc;
+      background: rgba(255, 255, 255, 0.05); cursor: pointer; user-select: none;
+    }
+    .continent-block[data-continent="亞洲"] .continent-header   { background: rgba(56, 189, 248, 0.14); }
+    .continent-block[data-continent="大洋洲"] .continent-header { background: rgba(52, 211, 153, 0.14); }
+    .continent-block[data-continent="北美洲"] .continent-header { background: rgba(251, 191, 36, 0.14); }
+    .continent-block[data-continent="歐洲"] .continent-header   { background: rgba(167, 139, 250, 0.14); }
+    .continent-block[data-continent="南美洲"] .continent-header { background: rgba(251, 113, 133, 0.14); }
+    .continent-block[data-continent="非洲"] .continent-header   { background: rgba(249, 115, 22, 0.14); }
+
+    .continent-body { display: flex; flex-direction: column; gap: 7px; padding: 8px; }
+    .country-block {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 9px; overflow: hidden;
+    }
+    .country-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 10px; font-size: 12.5px; font-weight: 600; color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.04); cursor: pointer; user-select: none;
+    }
+    .city-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+      gap: 6px; padding: 8px; background: rgba(15, 23, 42, 0.35);
+    }
+    .city-item {
+      display: flex; flex-direction: column; gap: 2px;
+      padding: 6px 8px; border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px; color: #f1f5f9; cursor: pointer;
+    }
+    .city-item:active { background: var(--primary-soft); border-color: var(--secondary); }
+    .city-date { font-size: 10px; color: var(--ui-muted); }
+    .count-badge {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px;
+      background: rgba(15, 23, 42, 0.45); border: 1px solid rgba(255, 255, 255, 0.12); color: #e2e8f0;
+    }
+    .is-collapsed .continent-body, .is-collapsed .city-grid { display: none; }
 
     .leaflet-popup-content-wrapper {
       background: var(--ui-bg); color: #f8fafc; border: 1px solid var(--ui-border);
@@ -184,7 +240,7 @@
 
   <div class="topbar">
     <div class="topbar-main">
-      <div class="brand"><span class="brand-dot"></span>世界足跡</div>
+      <div class="brand"><span class="brand-dot"></span>世界足跡 <span class="brand-ver">v1.1</span></div>
       <div class="stats">
         <span>國家<b id="countryCount">0</b></span>
         <span>城市<b id="cityCount">0</b></span>
@@ -197,10 +253,10 @@
   <!-- 足跡清單抽屜 -->
   <div class="drawer" id="listDrawer">
     <div class="drawer-title">
-      <span>我的足跡紀錄</span>
-      <span style="color:var(--ui-muted); font-weight:400; font-size:11px;">再點清單關閉</span>
+      <span>我的足跡紀錄（大洲・國家・城市）</span>
+      <span style="color:var(--ui-muted); font-weight:400; font-size:11px;">點城市飛往地圖</span>
     </div>
-    <div id="drawerContent" style="display:flex; flex-direction:column; gap:7px;"></div>
+    <div id="drawerContent" class="footprint-tree"></div>
   </div>
 
   <!-- PPT 色彩主題抽屜 -->
@@ -240,6 +296,35 @@
   <script>
     const STORAGE_KEY = 'world_tracker_data_v5';
     let TOTAL_COUNTRIES = 177;
+
+    // v1.1 新增：國家對應大洲表
+    const COUNTRY_TO_CONTINENT = {
+      '臺灣': '亞洲', '台灣': '亞洲', 'Taiwan': '亞洲',
+      '日本': '亞洲', 'Japan': '亞洲',
+      '韓國': '亞洲', 'South Korea': '亞洲', 'Korea': '亞洲',
+      '泰國': '亞洲', 'Thailand': '亞洲',
+      '馬來西亞': '亞洲', 'Malaysia': '亞洲',
+      '印尼': '亞洲', 'Indonesia': '亞洲',
+      '越南': '亞洲', 'Vietnam': '亞洲',
+      '新加坡': '亞洲', 'Singapore': '亞洲',
+      '菲律賓': '亞洲', 'Philippines': '亞洲',
+      '中國': '亞洲', 'China': '亞洲',
+      '香港': '亞洲', 'Hong Kong': '亞洲',
+      '澳門': '亞洲', 'Macau': '亞洲',
+      '紐西蘭': '大洋洲', 'New Zealand': '大洋洲',
+      '澳洲': '大洋洲', 'Australia': '大洋洲',
+      '加拿大': '北美洲', 'Canada': '北美洲',
+      '美國': '北美洲', 'United States': '北美洲', 'United States of America': '北美洲',
+      '英國': '歐洲', 'United Kingdom': '歐洲',
+      '法國': '歐洲', 'France': '歐洲',
+      '德國': '歐洲', 'Germany': '歐洲',
+      '義大利': '歐洲', 'Italy': '歐洲',
+      '瑞士': '歐洲', 'Switzerland': '歐洲',
+      '冰島': '歐洲', 'Iceland': '歐洲',
+      '西班牙': '歐洲', 'Spain': '歐洲',
+      '葡萄牙': '歐洲', 'Portugal': '歐洲',
+      '荷蘭': '歐洲', 'Netherlands': '歐洲'
+    };
 
     // 6 組 PPT 級完整和諧配色主題（背景＋主色＋輔助色＋強調色＋國家多色輪播色票）
     const THEMES = {
@@ -461,7 +546,6 @@
     function renderCities() {
       cityMarkersLayer.clearLayers();
       const t = THEMES[state.theme] || THEMES.executive;
-      // 城市圖釘用主題的「強調色」做跳色，與國家區塊形成層次
       state.cities.forEach(c => {
         L.marker([c.lat, c.lng], { icon: createPinIcon(t.accent) })
           .bindPopup(`<div style="font-size:13px;"><b>${c.name}</b><br><span style="color:#94a3b8">${c.country}</span><br><small style="color:#64748b">${c.visitedAt}</small></div>`)
@@ -577,21 +661,96 @@
       }
     }
 
+    // v1.1 升級：大洲 → 國家 → 城市三層可摺疊彩色 Block 清單
     function renderListDrawer() {
       const container = document.getElementById('drawerContent');
+      container.innerHTML = '';
+
       const cList = Object.values(state.countries);
       if (cList.length === 0 && state.cities.length === 0) {
-        container.innerHTML = `<div style="color:var(--ui-muted);font-size:12px;text-align:center;padding:10px;">目前還沒有任何足跡紀錄</div>`;
+        container.innerHTML = `<div style="color:var(--ui-muted);font-size:12px;text-align:center;padding:12px;">目前還沒有任何足跡紀錄</div>`;
         return;
       }
-      let html = '';
-      state.cities.slice().reverse().forEach(c => {
-        html += `<div class="list-item"><span>📍 ${c.name} <small>(${c.country})</small></span><small>${c.visitedAt}</small></div>`;
+
+      const tree = {};
+      state.cities.forEach(city => {
+        const continent = COUNTRY_TO_CONTINENT[city.country] || '其他';
+        if (!tree[continent]) tree[continent] = {};
+        if (!tree[continent][city.country]) tree[continent][city.country] = [];
+        tree[continent][city.country].push(city);
       });
-      cList.slice().reverse().forEach(co => {
-        html += `<div class="list-item"><span>🗺️ ${co.name}</span><small>${co.visitedAt}</small></div>`;
+
+      cList.forEach(co => {
+        const continent = COUNTRY_TO_CONTINENT[co.name] || '其他';
+        if (!tree[continent]) tree[continent] = {};
+        if (!tree[continent][co.name]) tree[continent][co.name] = [];
       });
-      container.innerHTML = html;
+
+      Object.entries(tree).forEach(([continent, countriesMap]) => {
+        const countryNames = Object.keys(countriesMap);
+        const totalCities = countryNames.reduce((sum, name) => sum + countriesMap[name].length, 0);
+
+        const contBlock = document.createElement('div');
+        contBlock.className = 'continent-block';
+        contBlock.dataset.continent = continent;
+
+        const contHeader = document.createElement('div');
+        contHeader.className = 'continent-header';
+        contHeader.innerHTML = `<span>▾ ${continent}</span><span class="count-badge">${countryNames.length} 國・${totalCities} 城</span>`;
+        contHeader.addEventListener('click', () => {
+          contBlock.classList.toggle('is-collapsed');
+          const arrow = contBlock.classList.contains('is-collapsed') ? '▸' : '▾';
+          contHeader.querySelector('span').textContent = `${arrow} ${continent}`;
+        });
+
+        const contBody = document.createElement('div');
+        contBody.className = 'continent-body';
+
+        countryNames.forEach(countryName => {
+          const cityList = countriesMap[countryName];
+          const countryBlock = document.createElement('div');
+          const defaultCollapsed = cityList.length > 10;
+          countryBlock.className = defaultCollapsed ? 'country-block is-collapsed' : 'country-block';
+
+          const countryHeader = document.createElement('div');
+          countryHeader.className = 'country-header';
+          const initArrow = defaultCollapsed ? '▸' : '▾';
+          countryHeader.innerHTML = `<span>${initArrow} ${countryName}</span><span class="count-badge">${cityList.length}</span>`;
+          countryHeader.addEventListener('click', () => {
+            countryBlock.classList.toggle('is-collapsed');
+            const arrow = countryBlock.classList.contains('is-collapsed') ? '▸' : '▾';
+            countryHeader.querySelector('span').textContent = `${arrow} ${countryName}`;
+          });
+
+          const cityGrid = document.createElement('div');
+          cityGrid.className = 'city-grid';
+
+          if (cityList.length === 0) {
+            cityGrid.innerHTML = `<div style="grid-column:1/-1;font-size:11px;color:var(--ui-muted);padding:2px 4px;">已點亮國家（尚無城市紀錄）</div>`;
+          } else {
+            cityList.forEach(c => {
+              const item = document.createElement('div');
+              item.className = 'city-item';
+              item.innerHTML = `<span>${c.name}</span><span class="city-date">${c.visitedAt || ''}</span>`;
+              item.addEventListener('click', () => {
+                listDrawer.classList.remove('open');
+                listBtn.classList.remove('active');
+                map.flyTo([c.lat, c.lng], 8, { duration: 1.0 });
+                setStatus(`已移動至：${c.name} (${c.country})`);
+              });
+              cityGrid.appendChild(item);
+            });
+          }
+
+          countryBlock.appendChild(countryHeader);
+          countryBlock.appendChild(cityGrid);
+          contBody.appendChild(countryBlock);
+        });
+
+        contBlock.appendChild(contHeader);
+        contBlock.appendChild(contBody);
+        container.appendChild(contBlock);
+      });
     }
 
     listBtn.addEventListener('click', () => toggleDrawer('list'));
