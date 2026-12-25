@@ -106,4 +106,354 @@
       color: #e2e8f0; padding: 11px 12px;
       border: 1px solid rgba(255, 255, 255, 0.06);
     }
-    .sub-row { display: flex; justify-content: space
+    .sub-row { display: flex; justify-content: space-between; align-items: center; padding: 0 2px; }
+    .status { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 65%; }
+    .color-wrap { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    input[type="color"] {
+      width: 22px; height: 22px; border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 50%; background: transparent; cursor: pointer; padding: 0; overflow: hidden;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+
+    /* 清單抽屜面板 */
+    .drawer {
+      position: fixed; left: 12px; right: 12px; bottom: 118px; z-index: 999;
+      max-height: 45vh; overflow-y: auto;
+      background: rgba(12, 18, 32, 0.95); backdrop-filter: blur(20px);
+      border: 1px solid var(--border); border-radius: 18px;
+      padding: 14px; display: none; flex-direction: column; gap: 10px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+    }
+    .drawer.open { display: flex; }
+    .drawer-title { font-size: 13px; font-weight: 700; color: #e2e8f0; display: flex; justify-content: space-between; }
+    .list-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 10px; border-radius: 10px;
+      background: rgba(255,255,255,0.04); font-size: 13px;
+    }
+    .list-item small { color: var(--muted); font-size: 11px; }
+
+    /* 彈出視窗樣式 */
+    .leaflet-popup-content-wrapper {
+      background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(12px);
+      color: #f8fafc; border: 1px solid var(--border); border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    .leaflet-popup-tip { background: rgba(15, 23, 42, 0.95); }
+    #fileInput { display: none; }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <div class="topbar">
+    <div class="topbar-main">
+      <div class="brand"><span class="brand-dot"></span>世界足跡</div>
+      <div class="stats">
+        <span>國家<b id="countryCount">0</b></span>
+        <span>城市<b id="cityCount">0</b></span>
+        <span id="percentText" style="color:var(--accent); font-weight:600;">0%</span>
+      </div>
+    </div>
+    <div class="progress-bg"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+
+  <div class="drawer" id="drawer">
+    <div class="drawer-title">
+      <span>我的足跡紀錄</span>
+      <span style="color:var(--muted); font-weight:400; font-size:11px;">點擊底部清單可關閉</span>
+    </div>
+    <div id="drawerContent"></div>
+  </div>
+
+  <div class="controls">
+    <div class="row">
+      <button class="btn-primary" id="gpsBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+        定位打卡
+      </button>
+      <button class="btn-icon" id="listBtn" title="足跡清單">清單</button>
+      <button class="btn-icon" id="exportBtn" title="匯出備份">匯出</button>
+      <button class="btn-icon" id="importBtn" title="匯入備份">匯入</button>
+      <button class="btn-icon" id="clearBtn" title="清空" style="color:#fca5a5;">清空</button>
+      <input type="file" id="fileInput" accept=".json" />
+    </div>
+    <div class="sub-row">
+      <div class="status" id="statusMsg">點選地圖上的國家可手動點亮</div>
+      <label class="color-wrap">主題色 <input type="color" id="countryColor" value="#38bdf8" /></label>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const STORAGE_KEY = 'world_tracker_data_v2';
+    let TOTAL_COUNTRIES = 177;
+
+    // 嘗試讀取新版，若沒有則相容舊版資料
+    let raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('world_tracker_data_v1');
+    let state = raw ? JSON.parse(raw) : {
+      countries: {},
+      cities: [],
+      countryColor: '#38bdf8',
+      lastLocation: null
+    };
+
+    const statusEl = document.getElementById('statusMsg');
+    const countryColorEl = document.getElementById('countryColor');
+    countryColorEl.value = state.countryColor || '#38bdf8';
+
+    function setStatus(msg) { statusEl.textContent = msg; }
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateStats();
+    }
+    function updateStats() {
+      const cCount = Object.keys(state.countries).length;
+      const cityCount = state.cities.length;
+      const pct = Math.min(100, Math.round((cCount / TOTAL_COUNTRIES) * 1000) / 10);
+      document.getElementById('countryCount').textContent = cCount;
+      document.getElementById('cityCount').textContent = cityCount;
+      document.getElementById('percentText').textContent = `${pct}%`;
+      document.getElementById('progressFill').style.width = `${pct}%`;
+    }
+
+    const map = L.map('map', {
+      zoomControl: false,
+      worldCopyJump: true,
+      minZoom: 2,
+      maxZoom: 12
+    }).setView([23.6, 121.0], 4);
+
+    // 極簡深灰藍無字底圖（Esri Dark Gray Canvas，完全免費免 API Key、無雜亂地名）
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      attribution: '&copy; Esri',
+      maxZoom: 16
+    }).addTo(map);
+
+    let geoLayer = null;
+    const cityMarkersLayer = L.layerGroup().addTo(map);
+    let userLocationMarker = null;
+
+    function getFeatureId(feature) {
+      const p = feature.properties || {};
+      const iso3 = p['ISO3166-1-Alpha-3'] || p.ISO_A3;
+      if (iso3 && iso3 !== '-99') return iso3;
+      return p.name || p.ADMIN || 'UNKNOWN';
+    }
+
+    function getFeatureName(feature) {
+      const p = feature.properties || {};
+      return p.name || p.ADMIN || 'Unknown';
+    }
+
+    function getCountryStyle(feature) {
+      const id = getFeatureId(feature);
+      const saved = state.countries[id];
+      if (saved) {
+        const col = saved.color || state.countryColor || '#38bdf8';
+        return {
+          fillColor: col,
+          weight: 1.4,
+          color: '#e0f2fe',
+          fillOpacity: 0.58
+        };
+      }
+      return {
+        fillColor: '#1e293b',
+        weight: 0.7,
+        color: '#334155',
+        fillOpacity: 0.45
+      };
+    }
+
+    function renderCities() {
+      cityMarkersLayer.clearLayers();
+      state.cities.forEach(c => {
+        const pinIcon = L.divIcon({
+          className: '',
+          html: `<div class="city-pin" style="border-color:${state.countryColor || '#38bdf8'}"></div>`,
+          iconSize: [10, 10],
+          iconAnchor: [5, 5]
+        });
+        L.marker([c.lat, c.lng], { icon: pinIcon })
+          .bindPopup(`<div style="font-size:13px;"><b>${c.name}</b><br><span style="color:#94a3b8">${c.country}</span><br><small style="color:#64748b">${c.visitedAt}</small></div>`)
+          .addTo(cityMarkersLayer);
+      });
+    }
+
+    function showUserLocation(lat, lng) {
+      const pulseIcon = L.divIcon({
+        className: '',
+        html: `<div class="user-pulse-wrap"><div class="user-pulse-ring"></div><div class="user-pulse-core"></div></div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+      if (userLocationMarker) map.removeLayer(userLocationMarker);
+      userLocationMarker = L.marker([lat, lng], { icon: pulseIcon, zIndexOffset: 1000 }).addTo(map);
+    }
+
+    fetch('https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson')
+      .then(r => r.json())
+      .then(data => {
+        TOTAL_COUNTRIES = data.features.length || 177;
+        geoLayer = L.geoJSON(data, {
+          style: getCountryStyle,
+          onEachFeature: (feature, layer) => {
+            layer.on('click', () => {
+              const id = getFeatureId(feature);
+              const name = getFeatureName(feature);
+              if (state.countries[id]) {
+                delete state.countries[id];
+                setStatus(`已移除：${name}`);
+              } else {
+                state.countries[id] = {
+                  name,
+                  color: state.countryColor,
+                  visitedAt: new Date().toISOString().slice(0, 10)
+                };
+                setStatus(`已點亮：${name}`);
+              }
+              geoLayer.resetStyle(layer);
+              saveState();
+            });
+          }
+        }).addTo(map);
+        renderCities();
+        if (state.lastLocation) showUserLocation(state.lastLocation.lat, state.lastLocation.lng);
+        updateStats();
+      })
+      .catch(() => setStatus('國家邊界載入失敗，請確認網路連線'));
+
+    countryColorEl.addEventListener('change', (e) => {
+      state.countryColor = e.target.value;
+      document.documentElement.style.setProperty('--accent', e.target.value);
+      // 同步更新已點亮國家的顏色
+      Object.keys(state.countries).forEach(k => state.countries[k].color = e.target.value);
+      if (geoLayer) geoLayer.setStyle(getCountryStyle);
+      renderCities();
+      saveState();
+    });
+
+    // GPS 打卡
+    document.getElementById('gpsBtn').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        setStatus('此裝置不支援 GPS 定位');
+        return;
+      }
+      setStatus('正在取得定位...');
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        state.lastLocation = { lat, lng };
+        showUserLocation(lat, lng);
+        setStatus('正在辨識國家與城市...');
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=zh-TW`);
+          const info = await res.json();
+          const addr = info.address || {};
+          const countryName = addr.country || 'Unknown';
+          const countryCode = (addr.country_code || '').toUpperCase();
+          const cityName = addr.city || addr.town || addr.county || addr.state || '未知城市';
+          const today = new Date().toISOString().slice(0, 10);
+
+          if (geoLayer) {
+            geoLayer.eachLayer(layer => {
+              const p = layer.feature.properties || {};
+              const iso2 = (p['ISO3166-1-Alpha-2'] || p.ISO_A2 || '').toUpperCase();
+              const admin = (p.name || p.ADMIN || '').toLowerCase();
+              const isTaiwan = countryCode === 'TW' && (iso2 === 'TW' || admin.includes('taiwan'));
+              if (isTaiwan || (countryCode && iso2 === countryCode) || admin === countryName.toLowerCase()) {
+                const id = getFeatureId(layer.feature);
+                state.countries[id] = {
+                  name: countryName || getFeatureName(layer.feature),
+                  color: state.countryColor,
+                  visitedAt: today
+                };
+                geoLayer.resetStyle(layer);
+              }
+            });
+          }
+
+          const exists = state.cities.some(c => c.name === cityName && c.country === countryName);
+          if (!exists) {
+            state.cities.push({ name: cityName, country: countryName, lat, lng, visitedAt: today });
+          }
+
+          saveState();
+          renderCities();
+          map.flyTo([lat, lng], 5, { duration: 1.2 });
+          setStatus(`已點亮：${countryName}・${cityName}`);
+        } catch (err) {
+          setStatus('地理編碼失敗，請稍後再試');
+        }
+      }, (err) => {
+        setStatus('無法取得 GPS：' + err.message);
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    });
+
+    // 清單抽屜開關
+    const drawer = document.getElementById('drawer');
+    document.getElementById('listBtn').addEventListener('click', () => {
+      drawer.classList.toggle('open');
+      if (drawer.classList.contains('open')) {
+        const container = document.getElementById('drawerContent');
+        const cList = Object.values(state.countries);
+        if (cList.length === 0 && state.cities.length === 0) {
+          container.innerHTML = `<div style="color:#64748b;font-size:12px;text-align:center;padding:10px;">目前還沒有任何足跡紀錄</div>`;
+          return;
+        }
+        let html = '';
+        state.cities.slice().reverse().forEach(c => {
+          html += `<div class="list-item"><span>📍 ${c.name} <small>(${c.country})</small></span><small>${c.visitedAt}</small></div>`;
+        });
+        cList.slice().reverse().forEach(co => {
+          html += `<div class="list-item"><span>🗺️ ${co.name}</span><small>${co.visitedAt}</small></div>`;
+        });
+        container.innerHTML = html;
+      }
+    });
+
+    // 匯出 / 匯入 / 清空
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `world-tracker-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus('已匯出 JSON 備份');
+    });
+    document.getElementById('importBtn').addEventListener('click', () => document.getElementById('fileInput').click());
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          state = JSON.parse(reader.result);
+          saveState();
+          if (geoLayer) geoLayer.setStyle(getCountryStyle);
+          renderCities();
+          setStatus('已匯入足跡備份');
+        } catch { setStatus('JSON 格式錯誤'); }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      if (!confirm('確定要清空所有足跡紀錄嗎？')) return;
+      state.countries = {};
+      state.cities = [];
+      state.lastLocation = null;
+      if (userLocationMarker) map.removeLayer(userLocationMarker);
+      saveState();
+      if (geoLayer) geoLayer.setStyle(getCountryStyle);
+      renderCities();
+      setStatus('已清空所有紀錄');
+    });
+  </script>
+</body>
+</html>
