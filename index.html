@@ -4,19 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="足跡地圖" />
   <title>世界足跡收集器</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
-      --bg: #070b14;
-      --panel: rgba(12, 18, 32, 0.84);
-      --border: rgba(255, 255, 255, 0.12);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-glow: rgba(56, 189, 248, 0.45);
+      --bg: #d9e2ec;
+      --panel: rgba(255, 255, 255, 0.88);
+      --border: rgba(15, 23, 42, 0.08);
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0ea5e9;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body, #map {
@@ -27,120 +26,106 @@
       overflow: hidden;
     }
 
-    /* 隱藏右下角多餘字樣，保持極簡 */
     .leaflet-control-attribution {
-      background: transparent !important;
-      color: rgba(148, 163, 184, 0.35) !important;
+      background: rgba(255,255,255,0.6) !important;
+      color: rgba(15,23,42,0.5) !important;
       font-size: 9px !important;
-      padding: 2px 6px !important;
+      border-radius: 6px 0 0 0;
     }
-    .leaflet-control-attribution a { color: rgba(148, 163, 184, 0.45) !important; text-decoration: none; }
 
-    /* 目前位置：呼吸燈雷達圖標 */
-    .user-pulse-wrap { position: relative; width: 28px; height: 28px; }
-    .user-pulse-ring {
+    /* 俐落 Apple Maps 風格定位圖標 */
+    .user-loc-wrap { position: relative; width: 26px; height: 26px; }
+    .user-loc-ring {
       position: absolute; inset: 0; border-radius: 50%;
-      background: rgba(56, 189, 248, 0.45);
-      animation: radar 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+      background: rgba(14, 165, 233, 0.25);
+      animation: locPulse 2s ease-out infinite;
     }
-    .user-pulse-core {
+    .user-loc-dot {
       position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      width: 12px; height: 12px; border-radius: 50%;
-      background: #0ea5e9; border: 2.5px solid #ffffff;
-      box-shadow: 0 0 12px rgba(14, 165, 233, 0.9);
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #0284c7; border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.28);
     }
-    @keyframes radar {
-      0% { transform: scale(0.45); opacity: 0.9; }
-      100% { transform: scale(1.9); opacity: 0; }
+    @keyframes locPulse {
+      0% { transform: scale(0.6); opacity: 0.9; }
+      100% { transform: scale(2.0); opacity: 0; }
     }
 
-    /* 去過的城市：精緻發光微圖釘 */
-    .city-pin {
-      width: 10px; height: 10px; border-radius: 50%;
-      background: #ffffff;
-      border: 2px solid var(--accent);
-      box-shadow: 0 0 10px var(--accent-glow), 0 0 3px #fff;
-      transition: transform 0.2s;
-    }
-    .city-pin:hover { transform: scale(1.4); }
-
-    /* 頂部玻璃擬態儀表板 */
+    /* 頂部清爽毛玻璃儀表板 */
     .topbar {
       position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 1000;
-      background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: var(--panel); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
       border: 1px solid var(--border); border-radius: 18px;
-      padding: 12px 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      padding: 12px 16px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
       display: flex; flex-direction: column; gap: 8px;
     }
     .topbar-main { display: flex; justify-content: space-between; align-items: center; }
-    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; letter-spacing: 0.3px; }
-    .brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; color: #0f172a; }
+    .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
     .stats { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
-    .stats b { color: #ffffff; font-size: 15px; font-weight: 700; margin-left: 3px; }
-    .progress-bg { width: 100%; height: 4px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
-    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #38bdf8, #818cf8); border-radius: 99px; transition: width 0.5s ease; }
+    .stats b { color: #0f172a; font-size: 15px; font-weight: 700; margin-left: 3px; }
+    .progress-bg { width: 100%; height: 5px; background: rgba(15,23,42,0.08); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 99px; transition: width 0.5s ease; }
 
-    /* 底部極簡控制列 */
+    /* 底部控制列 */
     .controls {
       position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 12px; right: 12px; z-index: 1000;
-      background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: var(--panel); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
       border: 1px solid var(--border); border-radius: 20px;
       padding: 12px; display: flex; flex-direction: column; gap: 10px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
     }
     .row { display: flex; gap: 8px; align-items: center; }
     button {
-      border: none; border-radius: 12px; padding: 11px 13px;
+      border: none; border-radius: 12px; padding: 11px 12px;
       font-size: 13px; font-weight: 600; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      transition: transform 0.12s ease, opacity 0.2s, background 0.2s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      transition: transform 0.12s ease, opacity 0.2s;
     }
     button:active { transform: scale(0.96); }
     .btn-primary {
-      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      background: var(--accent);
       color: #ffffff; flex: 1;
-      box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
+      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
     }
     .btn-icon {
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0; padding: 11px 12px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(15, 23, 42, 0.06);
+      color: #334155; padding: 11px 12px;
     }
     .sub-row { display: flex; justify-content: space-between; align-items: center; padding: 0 2px; }
     .status { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 65%; }
-    .color-wrap { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    .color-wrap { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-weight: 500; }
     input[type="color"] {
-      width: 22px; height: 22px; border: 1px solid rgba(255,255,255,0.2);
-      border-radius: 50%; background: transparent; cursor: pointer; padding: 0; overflow: hidden;
+      width: 24px; height: 24px; border: 2px solid #ffffff;
+      border-radius: 50%; background: transparent; cursor: pointer; padding: 0;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
     }
     input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
     input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
 
-    /* 清單抽屜面板 */
+    /* 清單抽屜 */
     .drawer {
       position: fixed; left: 12px; right: 12px; bottom: 118px; z-index: 999;
-      max-height: 45vh; overflow-y: auto;
-      background: rgba(12, 18, 32, 0.95); backdrop-filter: blur(20px);
+      max-height: 44vh; overflow-y: auto;
+      background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(20px);
       border: 1px solid var(--border); border-radius: 18px;
-      padding: 14px; display: none; flex-direction: column; gap: 10px;
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+      padding: 14px; display: none; flex-direction: column; gap: 8px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
     }
     .drawer.open { display: flex; }
-    .drawer-title { font-size: 13px; font-weight: 700; color: #e2e8f0; display: flex; justify-content: space-between; }
+    .drawer-title { font-size: 13px; font-weight: 700; color: #0f172a; display: flex; justify-content: space-between; margin-bottom: 4px; }
     .list-item {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 8px 10px; border-radius: 10px;
-      background: rgba(255,255,255,0.04); font-size: 13px;
+      padding: 9px 12px; border-radius: 10px;
+      background: rgba(15,23,42,0.04); font-size: 13px; color: #0f172a;
     }
     .list-item small { color: var(--muted); font-size: 11px; }
 
-    /* 彈出視窗樣式 */
     .leaflet-popup-content-wrapper {
-      background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(12px);
-      color: #f8fafc; border: 1px solid var(--border); border-radius: 12px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      background: #ffffff; color: #0f172a; border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.18);
     }
-    .leaflet-popup-tip { background: rgba(15, 23, 42, 0.95); }
+    .leaflet-popup-tip { background: #ffffff; }
     #fileInput { display: none; }
   </style>
 </head>
@@ -150,11 +135,11 @@
 
   <div class="topbar">
     <div class="topbar-main">
-      <div class="brand"><span class="brand-dot"></span>世界足跡</div>
+      <div class="brand"><span class="brand-dot" id="brandDot"></span>世界足跡</div>
       <div class="stats">
         <span>國家<b id="countryCount">0</b></span>
         <span>城市<b id="cityCount">0</b></span>
-        <span id="percentText" style="color:var(--accent); font-weight:600;">0%</span>
+        <span id="percentText" style="color:var(--accent); font-weight:700;">0%</span>
       </div>
     </div>
     <div class="progress-bg"><div class="progress-fill" id="progressFill"></div></div>
@@ -163,7 +148,7 @@
   <div class="drawer" id="drawer">
     <div class="drawer-title">
       <span>我的足跡紀錄</span>
-      <span style="color:var(--muted); font-weight:400; font-size:11px;">點擊底部清單可關閉</span>
+      <span style="color:var(--muted); font-weight:400; font-size:11px;">再點一次清單關閉</span>
     </div>
     <div id="drawerContent"></div>
   </div>
@@ -171,38 +156,39 @@
   <div class="controls">
     <div class="row">
       <button class="btn-primary" id="gpsBtn">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
         定位打卡
       </button>
-      <button class="btn-icon" id="listBtn" title="足跡清單">清單</button>
-      <button class="btn-icon" id="exportBtn" title="匯出備份">匯出</button>
-      <button class="btn-icon" id="importBtn" title="匯入備份">匯入</button>
-      <button class="btn-icon" id="clearBtn" title="清空" style="color:#fca5a5;">清空</button>
+      <button class="btn-icon" id="listBtn">清單</button>
+      <button class="btn-icon" id="exportBtn">匯出</button>
+      <button class="btn-icon" id="importBtn">匯入</button>
+      <button class="btn-icon" id="clearBtn" style="color:#ef4444;">清空</button>
       <input type="file" id="fileInput" accept=".json" />
     </div>
     <div class="sub-row">
       <div class="status" id="statusMsg">點選地圖上的國家可手動點亮</div>
-      <label class="color-wrap">主題色 <input type="color" id="countryColor" value="#38bdf8" /></label>
+      <label class="color-wrap">主題色 <input type="color" id="countryColor" value="#0ea5e9" /></label>
     </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const STORAGE_KEY = 'world_tracker_data_v2';
+    const STORAGE_KEY = 'world_tracker_data_v3';
     let TOTAL_COUNTRIES = 177;
 
-    // 嘗試讀取新版，若沒有則相容舊版資料
-    let raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('world_tracker_data_v1');
+    let raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('world_tracker_data_v2') || localStorage.getItem('world_tracker_data_v1');
     let state = raw ? JSON.parse(raw) : {
       countries: {},
       cities: [],
-      countryColor: '#38bdf8',
+      countryColor: '#0ea5e9',
       lastLocation: null
     };
 
     const statusEl = document.getElementById('statusMsg');
     const countryColorEl = document.getElementById('countryColor');
-    countryColorEl.value = state.countryColor || '#38bdf8';
+    const themeColor = state.countryColor || '#0ea5e9';
+    countryColorEl.value = themeColor;
+    document.documentElement.style.setProperty('--accent', themeColor);
 
     function setStatus(msg) { statusEl.textContent = msg; }
     function saveState() {
@@ -226,9 +212,17 @@
       maxZoom: 12
     }).setView([23.6, 121.0], 4);
 
-    // 極簡深灰藍無字底圖（Esri Dark Gray Canvas，完全免費免 API Key、無雜亂地名）
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    // 清爽明亮底圖（Esri Light Gray Base）+ 乾淨國家/城市標籤（Esri Reference）
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
       attribution: '&copy; Esri',
+      maxZoom: 16
+    }).addTo(map);
+
+    map.createPane('labels');
+    map.getPane('labels').style.zIndex = 650;
+    map.getPane('labels').style.pointerEvents = 'none';
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+      pane: 'labels',
       maxZoom: 16
     }).addTo(map);
 
@@ -252,46 +246,54 @@
       const id = getFeatureId(feature);
       const saved = state.countries[id];
       if (saved) {
-        const col = saved.color || state.countryColor || '#38bdf8';
+        const col = state.countryColor || '#0ea5e9';
         return {
           fillColor: col,
-          weight: 1.4,
-          color: '#e0f2fe',
-          fillOpacity: 0.58
+          weight: 1.5,
+          color: '#ffffff',
+          fillOpacity: 0.65
         };
       }
       return {
-        fillColor: '#1e293b',
-        weight: 0.7,
-        color: '#334155',
-        fillOpacity: 0.45
+        fillColor: 'transparent',
+        weight: 0.5,
+        color: 'rgba(15,23,42,0.12)',
+        fillOpacity: 0
       };
+    }
+
+    function createPinIcon(color) {
+      return L.divIcon({
+        className: '',
+        html: `<svg width="26" height="32" viewBox="0 0 24 30" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0 2px 4px rgba(15,23,42,0.3));">
+          <path d="M12 0C5.37 0 0 5.37 0 12c0 8.5 12 18 12 18s12-9.5 12-18c0-6.63-5.37-12-12-12z" fill="${color}" stroke="#ffffff" stroke-width="2"/>
+          <circle cx="12" cy="11.5" r="4.2" fill="#ffffff"/>
+        </svg>`,
+        iconSize: [26, 32],
+        iconAnchor: [13, 32],
+        popupAnchor: [0, -28]
+      });
     }
 
     function renderCities() {
       cityMarkersLayer.clearLayers();
+      const col = state.countryColor || '#0ea5e9';
       state.cities.forEach(c => {
-        const pinIcon = L.divIcon({
-          className: '',
-          html: `<div class="city-pin" style="border-color:${state.countryColor || '#38bdf8'}"></div>`,
-          iconSize: [10, 10],
-          iconAnchor: [5, 5]
-        });
-        L.marker([c.lat, c.lng], { icon: pinIcon })
-          .bindPopup(`<div style="font-size:13px;"><b>${c.name}</b><br><span style="color:#94a3b8">${c.country}</span><br><small style="color:#64748b">${c.visitedAt}</small></div>`)
+        L.marker([c.lat, c.lng], { icon: createPinIcon(col) })
+          .bindPopup(`<div style="font-size:13px;"><b>${c.name}</b><br><span style="color:#64748b">${c.country}</span><br><small style="color:#94a3b8">${c.visitedAt}</small></div>`)
           .addTo(cityMarkersLayer);
       });
     }
 
     function showUserLocation(lat, lng) {
-      const pulseIcon = L.divIcon({
+      const locIcon = L.divIcon({
         className: '',
-        html: `<div class="user-pulse-wrap"><div class="user-pulse-ring"></div><div class="user-pulse-core"></div></div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14]
+        html: `<div class="user-loc-wrap"><div class="user-loc-ring"></div><div class="user-loc-dot"></div></div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
       });
       if (userLocationMarker) map.removeLayer(userLocationMarker);
-      userLocationMarker = L.marker([lat, lng], { icon: pulseIcon, zIndexOffset: 1000 }).addTo(map);
+      userLocationMarker = L.marker([lat, lng], { icon: locIcon, zIndexOffset: 1000 }).addTo(map);
     }
 
     fetch('https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson')
@@ -329,14 +331,12 @@
     countryColorEl.addEventListener('change', (e) => {
       state.countryColor = e.target.value;
       document.documentElement.style.setProperty('--accent', e.target.value);
-      // 同步更新已點亮國家的顏色
       Object.keys(state.countries).forEach(k => state.countries[k].color = e.target.value);
       if (geoLayer) geoLayer.setStyle(getCountryStyle);
       renderCities();
       saveState();
     });
 
-    // GPS 打卡
     document.getElementById('gpsBtn').addEventListener('click', () => {
       if (!navigator.geolocation) {
         setStatus('此裝置不支援 GPS 定位');
@@ -393,7 +393,6 @@
       }, { enableHighAccuracy: true, timeout: 10000 });
     });
 
-    // 清單抽屜開關
     const drawer = document.getElementById('drawer');
     document.getElementById('listBtn').addEventListener('click', () => {
       drawer.classList.toggle('open');
@@ -415,7 +414,6 @@
       }
     });
 
-    // 匯出 / 匯入 / 清空
     document.getElementById('exportBtn').addEventListener('click', () => {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
